@@ -55,6 +55,35 @@ export default {
     })
     
     let updateInterval = null
+    const requestQueue = []
+    let isProcessingQueue = false
+    
+    const enqueueRequest = (requestFn) => {
+      return new Promise((resolve, reject) => {
+        requestQueue.push({ requestFn, resolve, reject })
+        processQueue()
+      })
+    }
+    
+    const processQueue = async () => {
+      if (isProcessingQueue || requestQueue.length === 0) {
+        return
+      }
+      
+      isProcessingQueue = true
+      
+      while (requestQueue.length > 0) {
+        const { requestFn, resolve, reject } = requestQueue.shift()
+        try {
+          const result = await requestFn()
+          resolve(result)
+        } catch (error) {
+          reject(error)
+        }
+      }
+      
+      isProcessingQueue = false
+    }
     
     const fetchGameState = async () => {
       try {
@@ -66,7 +95,7 @@ export default {
     }
     
     const calculateOfflineEarnings = async () => {
-      try {
+      return enqueueRequest(async () => {
         const response = await axios.post('/api/game/offline-earnings')
         const data = response.data
         gameState.value = data
@@ -77,36 +106,32 @@ export default {
             earnings: data.offlineEarnings
           }
         }
-      } catch (error) {
-        console.error('Failed to calculate offline earnings:', error)
-      }
+        return data
+      })
     }
     
     const handleClick = async () => {
-      try {
+      return enqueueRequest(async () => {
         const response = await axios.post('/api/game/click')
         gameState.value = response.data
-      } catch (error) {
-        console.error('Failed to click:', error)
-      }
+        return response.data
+      })
     }
     
     const handleBuy = async (unitType) => {
-      try {
+      return enqueueRequest(async () => {
         const response = await axios.post(`/api/game/buy/${unitType}`)
         gameState.value = response.data
-      } catch (error) {
-        console.error('Failed to buy unit:', error)
-      }
+        return response.data
+      })
     }
     
     const handleConvertHeat = async (amount) => {
-      try {
+      return enqueueRequest(async () => {
         const response = await axios.post(`/api/game/convert-heat?amount=${amount}`)
         gameState.value = response.data
-      } catch (error) {
-        console.error('Failed to convert heat:', error)
-      }
+        return response.data
+      })
     }
     
     const closeNotification = () => {
@@ -114,12 +139,15 @@ export default {
     }
     
     const updateGame = async () => {
-      try {
+      if (isProcessingQueue && requestQueue.length > 0) {
+        return
+      }
+      
+      return enqueueRequest(async () => {
         const response = await axios.post('/api/game/update')
         gameState.value = response.data
-      } catch (error) {
-        console.error('Failed to update game:', error)
-      }
+        return response.data
+      })
     }
     
     const formatNumber = (num) => {
