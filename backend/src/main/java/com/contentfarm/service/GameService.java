@@ -21,6 +21,9 @@ public class GameService {
     private static final double COST_MULTIPLIER = 1.15;
     private static final double HEAT_DECAY_RATE = 0.995;
     private static final double CLICK_INCREMENT = 1.0;
+    private static final long OFFLINE_THRESHOLD_SECONDS = 60;
+    private static final long MAX_ONLINE_UPDATE_SECONDS = 2;
+    private static final double OFFLINE_EARNINGS_MULTIPLIER = 0.5;
     
     @Autowired
     private GameStateRepository gameStateRepository;
@@ -133,13 +136,16 @@ public class GameService {
         long secondsPassed = duration.getSeconds();
         
         if (secondsPassed > 0) {
+            long actualSeconds = Math.min(secondsPassed, MAX_ONLINE_UPDATE_SECONDS);
+            
             double totalOutput = calculateTotalOutput();
             double multiplier = getMultiplier(state.getHeat());
             
-            double pointsGained = totalOutput * multiplier * secondsPassed;
+            double pointsGained = totalOutput * multiplier * actualSeconds;
             state.setContentPoints(state.getContentPoints() + pointsGained);
             
-            double newHeat = state.getHeat() * Math.pow(HEAT_DECAY_RATE, secondsPassed);
+            double heatDecayFactor = Math.pow(HEAT_DECAY_RATE, actualSeconds);
+            double newHeat = state.getHeat() * heatDecayFactor;
             state.setHeat(newHeat);
             
             state.setLastActiveTime(now);
@@ -158,11 +164,11 @@ public class GameService {
         
         Map<String, Object> result = new HashMap<>();
         
-        if (secondsPassed > 60) {
+        if (secondsPassed > OFFLINE_THRESHOLD_SECONDS) {
             double totalOutput = calculateTotalOutput();
             double multiplier = getMultiplier(state.getHeat());
             
-            double pointsGained = totalOutput * multiplier * secondsPassed * 0.5;
+            double pointsGained = totalOutput * multiplier * secondsPassed * OFFLINE_EARNINGS_MULTIPLIER;
             double newHeat = state.getHeat() * Math.pow(HEAT_DECAY_RATE, secondsPassed);
             
             state.setContentPoints(state.getContentPoints() + pointsGained);
